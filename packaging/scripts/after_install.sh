@@ -21,10 +21,8 @@ main() {
 
 	useradd -s /bin/false -M --system $USERNAME || true
 
-	# Packages built before COBS-2293 record the shipped files as owned by
-	# uid 1000, which the first account created on the Droplet can take.
-	# Root executes or loads every path below, so repair ownership before
-	# the service is reloaded or restarted.
+	# Older packages did not install these files as root (COBS-2293); repair
+	# ownership before the service is reloaded or restarted.
 	fix_ownership
 
 	if command -v systemctl >/dev/null 2>&1; then
