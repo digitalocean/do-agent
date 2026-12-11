@@ -21,6 +21,10 @@ main() {
 
 	useradd -s /bin/false -M --system $USERNAME || true
 
+	# Older packages did not install these files as root (COBS-2293); repair
+	# ownership before the service is reloaded or restarted.
+	fix_ownership
+
 	if command -v systemctl >/dev/null 2>&1; then
 		# systemd is used, remove the upstart script
 		rm -f "${INIT_SVC_FILE}"
@@ -42,6 +46,39 @@ main() {
 	fi
 
 	patch_updates
+}
+
+
+fix_ownership() {
+	echo "Repairing ownership of root-executed paths"
+
+	for path in \
+		/opt/digitalocean \
+		"${INSTALL_DIR}" \
+		"${INSTALL_DIR}/scripts" \
+		/opt/digitalocean/bin
+	do
+		[ -d "${path}" ] || continue
+		chown root:root "${path}"
+		chmod 0755 "${path}"
+	done
+
+	for path in \
+		"${INSTALL_DIR}/scripts/update.sh" \
+		/opt/digitalocean/bin/do-agent \
+		"${CRON}"
+	do
+		[ -f "${path}" ] || continue
+		chown root:root "${path}"
+		chmod 0755 "${path}"
+	done
+
+	for path in "${SYSTEMD_SVC_FILE}" "${INIT_SVC_FILE}"
+	do
+		[ -f "${path}" ] || continue
+		chown root:root "${path}"
+		chmod 0644 "${path}"
+	done
 }
 
 
