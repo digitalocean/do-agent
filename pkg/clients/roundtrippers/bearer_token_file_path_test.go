@@ -11,6 +11,8 @@ func TestValidateBearerTokenFile_Allowed(t *testing.T) {
 		"/run/secrets/kubernetes.io/serviceaccount/token",
 		"/var/run/secrets/kubernetes.io/serviceaccount/./token",
 		"/run/secrets/kubernetes.io/serviceaccount/foo/../token",
+		"/var/run/secrets/kubernetes.io/serviceaccount/token/",
+		"/run/secrets/kubernetes.io/serviceaccount//token",
 	}
 
 	for _, path := range allowed {
@@ -32,6 +34,8 @@ func TestValidateBearerTokenFile_Rejected(t *testing.T) {
 		"/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
 		"/run/secrets/kubernetes.io/serviceaccount/ca.crt",
 		"/var/run/secrets/kubernetes.io/serviceaccount/namespace",
+		"/var/run/secrets/kubernetes.io/serviceaccount/token/..",
+		"/var/run/secrets/kubernetes.io/serviceaccount/token/../ca.crt",
 	}
 
 	for _, path := range rejected {
@@ -39,6 +43,9 @@ func TestValidateBearerTokenFile_Rejected(t *testing.T) {
 		if err == nil {
 			t.Errorf("ValidateBearerTokenFile(%q) = nil, want error", path)
 			continue
+		}
+		if !strings.Contains(err.Error(), path) {
+			t.Errorf("ValidateBearerTokenFile(%q) error %q, want it to name the rejected path", path, err)
 		}
 		if !strings.Contains(err.Error(), AllowedBearerTokenFilePath) {
 			t.Errorf("ValidateBearerTokenFile(%q) error %q, want it to name allowed path %q", path, err, AllowedBearerTokenFilePath)

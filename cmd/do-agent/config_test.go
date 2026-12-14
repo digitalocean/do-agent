@@ -3,10 +3,33 @@ package main
 import (
 	"testing"
 
+	"github.com/digitalocean/do-agent/pkg/clients/roundtrippers"
 	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCheckConfigValidatesBearerTokenFile(t *testing.T) {
+	origToken, origFile := config.bearerToken, config.bearerTokenFile
+	t.Cleanup(func() {
+		config.bearerToken = origToken
+		config.bearerTokenFile = origFile
+	})
+
+	config.bearerToken = ""
+
+	config.bearerTokenFile = "/etc/hostname"
+	err := checkConfig()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "/etc/hostname")
+	assert.Contains(t, err.Error(), roundtrippers.AllowedBearerTokenFilePath)
+
+	config.bearerTokenFile = roundtrippers.AllowedBearerTokenFilePath
+	require.NoError(t, checkConfig())
+
+	config.bearerTokenFile = ""
+	require.NoError(t, checkConfig())
+}
 
 func TestDisableCollectorsAddsCorrectFlags(t *testing.T) {
 	// some params are added by init funcs in os files so reset it to test

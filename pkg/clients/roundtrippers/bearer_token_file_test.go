@@ -13,7 +13,7 @@ const (
 )
 
 func Test_bearerTokenFileRoundTripper_RoundTrip_Happy_Path(t *testing.T) {
-	rt := NewBearerTokenFile(tokenPath, http.DefaultTransport)
+	rt := &bearerTokenFileRoundTripper{tokenFile: tokenPath, rt: http.DefaultTransport}
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		expectedHeader := fmt.Sprintf("Bearer %s", token)
@@ -30,7 +30,7 @@ func Test_bearerTokenFileRoundTripper_RoundTrip_Happy_Path(t *testing.T) {
 }
 
 func Test_bearerTokenFileRoundTripper_RoundTrip_Missing_File(t *testing.T) {
-	rt := NewBearerTokenFile(invalidTokenPath, http.DefaultTransport)
+	rt := &bearerTokenFileRoundTripper{tokenFile: invalidTokenPath, rt: http.DefaultTransport}
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer ts.Close()
@@ -38,5 +38,25 @@ func Test_bearerTokenFileRoundTripper_RoundTrip_Missing_File(t *testing.T) {
 	_, err := rt.RoundTrip(httptest.NewRequest(http.MethodGet, ts.URL, nil))
 	if err == nil {
 		t.Errorf("Expected error, got none")
+	}
+}
+
+func TestNewBearerTokenFile_AllowsKubernetesTokenPath(t *testing.T) {
+	rt, err := NewBearerTokenFile(AllowedBearerTokenFilePath, http.DefaultTransport)
+	if err != nil {
+		t.Fatalf("NewBearerTokenFile(%q) = %v, want nil", AllowedBearerTokenFilePath, err)
+	}
+	if rt == nil {
+		t.Errorf("NewBearerTokenFile(%q) returned a nil RoundTripper", AllowedBearerTokenFilePath)
+	}
+}
+
+func TestNewBearerTokenFile_RejectsDisallowedPath(t *testing.T) {
+	rt, err := NewBearerTokenFile(invalidTokenPath, http.DefaultTransport)
+	if err == nil {
+		t.Fatalf("NewBearerTokenFile(%q) = nil error, want error", invalidTokenPath)
+	}
+	if rt != nil {
+		t.Errorf("NewBearerTokenFile(%q) returned a non-nil RoundTripper alongside an error", invalidTokenPath)
 	}
 }
