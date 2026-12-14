@@ -299,10 +299,13 @@ func newTimeseriesClient() *WrappedTSClient {
 // initCollectors initializes the prometheus collectors. By default this
 // includes node_exporter and buildInfo for each remote target
 func initCollectors() []prometheus.Collector {
-	// buildInfo provides build information for tracking metrics internally
+	// buildInfo provides build information for tracking metrics internally.
+	// conffileCollector reports whether do-agent.service still matches the
+	// packaged dpkg checksum (COBS-2342 residual detection).
 	cols := []prometheus.Collector{
 		buildInfo,
 		diagnosticMetric,
+		newConffileCollector(),
 	}
 
 	if config.kubernetes != "" {

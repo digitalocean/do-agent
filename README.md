@@ -94,6 +94,31 @@ docker run \
         digitalocean/do-agent:stable
 ```
 
+## Packaging integrity metric (`sonar_conffile_modified`)
+
+On Debian/Ubuntu (dpkg) installs, the agent compares
+`/etc/systemd/system/do-agent.service` to the checksum recorded in
+`/var/lib/dpkg/info/do-agent.md5sums` and reports:
+
+| Metric | Labels | Values |
+| --- | --- | --- |
+| `sonar_conffile_modified` | `path=/etc/systemd/system/do-agent.service` | `0` = matches package, `1` = modified |
+
+A mismatch also logs: `unit does not match the packaged checksum`.
+
+No file contents or checksums are emitted — only the gauge above.
+
+**Non-dpkg installs (rpm / source):** the metric is omitted. The 3.18.17 rpm
+payload was already root-owned, so rpm hosts are lower priority for residual
+detection, and verifying via `rpm -V` would add a process dependency
+without changing the agent’s privilege requirements. Both the unit and the
+md5sums file are world-readable, so the check needs no extra privileges on
+dpkg hosts.
+
+This metric is internal agent telemetry (Wharf / Sonar). It is not a
+customer-facing Insights product metric and does not require an
+insights-registry allowlist entry.
+
 ## Report an Issue
 Feel free to [open an issue](https://github.com/digitalocean/do-agent/issues/new)
 if one does not [already exist](https://github.com/digitalocean/do-agent/issues)

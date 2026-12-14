@@ -103,7 +103,7 @@ func writeDiagnostics(w metricWriter, mfs []*dto.MetricFamily, err error) {
 
 	for _, mf := range mfs {
 		switch mf.GetName() {
-		case buildInfoMetricName, diagnosticMetricName:
+		case buildInfoMetricName, diagnosticMetricName, conffileModifiedMetricName:
 			diags = append(diags, mf)
 		}
 	}
