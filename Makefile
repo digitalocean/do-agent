@@ -81,6 +81,9 @@ clean:
 test:
 	$(print)
 	$(go) test -v ./...
+	@test -f ./vendor/github.com/prometheus/node_exporter/collector/filesystem_common_test.go || \
+		{ echo "vendored filesystem dedup patch is missing; re-apply it after go mod vendor"; exit 1; }
+	$(go) test -v ./vendor/github.com/prometheus/node_exporter/collector/
 
 build: $(binary)
 $(binary): $(gofiles) $(vendorgofiles)
