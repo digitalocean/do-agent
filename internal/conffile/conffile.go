@@ -31,6 +31,12 @@ const (
 	// StatusUnsupported means the host is not a dpkg install (for example rpm)
 	// or the checksum database/file needed for comparison is unavailable.
 	StatusUnsupported Status = -1
+	// StatusNoEntry means the dpkg checksum database exists but does not
+	// record the unit. On a package that installs the unit this signals that
+	// packaging stopped recording the conffile (or the database is corrupt);
+	// the metric is omitted and the collector logs it so the check cannot
+	// disappear silently.
+	StatusNoEntry Status = -2
 )
 
 // Result holds the comparison outcome for a single conffile path.
@@ -47,6 +53,7 @@ type Result struct {
 // Behavior:
 //   - dpkg hosts with a readable md5sums entry: StatusMatch or StatusMismatch
 //   - rpm / non-dpkg hosts (no md5sums file): StatusUnsupported, Err == nil
+//   - dpkg md5sums present but the unit is not recorded: StatusNoEntry, Err == nil
 //   - unexpected I/O or parse errors: StatusUnsupported with Err set
 //
 // Non-dpkg installs are intentionally skipped. The 3.18.17 rpm payload was
@@ -56,13 +63,17 @@ type Result struct {
 func CheckUnit(unitPath, md5sumsPath string) Result {
 	res := Result{Path: unitPath, Status: StatusUnsupported}
 
-	expected, ok, err := expectedMD5(md5sumsPath, unitPath)
+	expected, found, dbPresent, err := expectedMD5(md5sumsPath, unitPath)
 	if err != nil {
 		res.Err = err
 		return res
 	}
-	if !ok {
+	if !dbPresent {
 		// No dpkg checksum database — treat as unsupported (rpm / source install).
+		return res
+	}
+	if !found {
+		res.Status = StatusNoEntry
 		return res
 	}
 
@@ -80,13 +91,17 @@ func CheckUnit(unitPath, md5sumsPath string) Result {
 	return res
 }
 
-func expectedMD5(md5sumsPath, unitPath string) (sum string, ok bool, err error) {
+// expectedMD5 returns the packaged checksum for unitPath. found reports
+// whether md5sumsPath records unitPath; dbPresent reports whether the dpkg
+// checksum database exists at all, which distinguishes a non-dpkg install
+// from a dpkg install whose database does not record the unit.
+func expectedMD5(md5sumsPath, unitPath string) (sum string, found, dbPresent bool, err error) {
 	f, err := os.Open(md5sumsPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", false, nil
+			return "", false, false, nil
 		}
-		return "", false, fmt.Errorf("open %s: %w", md5sumsPath, err)
+		return "", false, false, fmt.Errorf("open %s: %w", md5sumsPath, err)
 	}
 	defer f.Close()
 
@@ -103,14 +118,14 @@ func expectedMD5(md5sumsPath, unitPath string) (sum string, ok bool, err error) 
 			continue
 		}
 		if path == rel || path == unitPath {
-			return strings.ToLower(hash), true, nil
+			return strings.ToLower(hash), true, true, nil
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return "", false, fmt.Errorf("scan %s: %w", md5sumsPath, err)
+		return "", false, true, fmt.Errorf("scan %s: %w", md5sumsPath, err)
 	}
-	// md5sums present but unit not listed — cannot verify; treat as unsupported.
-	return "", false, nil
+	// md5sums present but unit not listed — cannot verify.
+	return "", false, true, nil
 }
 
 func fileMD5(path string) (string, error) {

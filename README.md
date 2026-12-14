@@ -106,6 +106,11 @@ On Debian/Ubuntu (dpkg) installs, the agent compares
 
 A mismatch also logs: `unit does not match the packaged checksum`.
 
+If the dpkg checksum database exists but does not list the unit, the agent
+logs `conffile checksum check unavailable` once and omits the metric. This
+normally means packaging stopped recording the conffile, so the check must
+not fail silently.
+
 No file contents or checksums are emitted — only the gauge above.
 
 **Non-dpkg installs (rpm / source):** the metric is omitted. The 3.18.17 rpm

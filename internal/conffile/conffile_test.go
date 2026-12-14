@@ -75,7 +75,7 @@ func TestCheckUnitUnsupportedMissingMD5Sums(t *testing.T) {
 	}
 }
 
-func TestCheckUnitUnsupportedUnitNotListed(t *testing.T) {
+func TestCheckUnitNoEntryWhenUnitNotListed(t *testing.T) {
 	dir := t.TempDir()
 	unit := filepath.Join(dir, "etc", "systemd", "system", "do-agent.service")
 	writeFile(t, unit, "[Unit]\nDescription=test\n")
@@ -84,8 +84,11 @@ func TestCheckUnitUnsupportedUnitNotListed(t *testing.T) {
 	writeFile(t, md5sums, md5Hex("other")+"  opt/digitalocean/bin/do-agent\n")
 
 	got := CheckUnit(unit, md5sums)
-	if got.Status != StatusUnsupported {
-		t.Fatalf("status = %v, want StatusUnsupported", got.Status)
+	if got.Status != StatusNoEntry {
+		t.Fatalf("status = %v, want StatusNoEntry", got.Status)
+	}
+	if got.Err != nil {
+		t.Fatalf("unit not listed should not be an error, got %v", got.Err)
 	}
 }
 

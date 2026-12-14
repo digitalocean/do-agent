@@ -49,8 +49,18 @@ func (c *conffileCollector) Collect(ch chan<- prometheus.Metric) {
 		if res.Err != nil {
 			log.Debug("conffile checksum check skipped: %v", res.Err)
 		} else {
-			log.Debug("conffile checksum check skipped (non-dpkg install or unit not listed in md5sums)")
+			log.Debug("conffile checksum check skipped (non-dpkg install)")
 		}
+		return
+	case conffile.StatusNoEntry:
+		// The dpkg checksum database exists, so the host was installed from a
+		// package, but it does not record the unit. That normally means
+		// packaging stopped recording the conffile, which would leave the
+		// metric permanently absent. Log once so the check cannot disappear
+		// silently; the metric is still omitted.
+		c.warnOnce.Do(func() {
+			log.Error("conffile checksum check unavailable: %s not listed in %s", res.Path, c.md5sumsPath)
+		})
 		return
 	case conffile.StatusMismatch:
 		c.warnOnce.Do(func() {
