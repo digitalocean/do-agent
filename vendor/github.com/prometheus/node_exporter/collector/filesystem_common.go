@@ -169,6 +169,39 @@ func NewFilesystemCollector(logger log.Logger) (Collector, error) {
 	}, nil
 }
 
+// exportedFilesystemKey mirrors the labels exported with every filesystem
+// metric (see filesystemLabelNames). Mounts that differ only in mount
+// options produce the same key and therefore cannot be exported separately.
+type exportedFilesystemKey struct {
+	device      string
+	mountPoint  string
+	fsType      string
+	deviceError string
+}
+
+// dedupeExportedMounts keeps the first entry for each exported label set.
+// prometheus/client_golang also keeps the first metric and reports later
+// ones with identical labels as "was collected before with the same name and
+// label values", so dropping the duplicates is behavior-preserving.
+func dedupeExportedMounts(stats []filesystemStats) []filesystemStats {
+	seen := make(map[exportedFilesystemKey]bool, len(stats))
+	out := make([]filesystemStats, 0, len(stats))
+	for _, s := range stats {
+		key := exportedFilesystemKey{
+			device:      s.labels.device,
+			mountPoint:  s.labels.mountPoint,
+			fsType:      s.labels.fsType,
+			deviceError: s.labels.deviceError,
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, s)
+	}
+	return out
+}
+
 func (c *filesystemCollector) Update(ch chan<- prometheus.Metric) error {
 	stats, err := c.GetStats()
 	if err != nil {
@@ -176,23 +209,13 @@ func (c *filesystemCollector) Update(ch chan<- prometheus.Metric) error {
 	}
 	// Make sure we expose a metric once, even if there are multiple mounts.
 	//
-	// Dedup on the exported label set, not the full filesystemLabels
-	// struct - it also carries `options`, which isn't exported, so a
-	// bind mount remounted read-only (same device/mountpoint/fstype,
-	// different options) used to pass as "different" and collide
-	// downstream. See digitalocean/do-agent#367.
-	type exportedFilesystemKey struct {
-		device, mountPoint, fsType, deviceError string
-	}
-	seen := map[exportedFilesystemKey]bool{}
-	for _, s := range stats {
-		// drop options
-		key := exportedFilesystemKey{s.labels.device, s.labels.mountPoint, s.labels.fsType, s.labels.deviceError}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-
+	// LOCAL PATCH (digitalocean/do-agent): dedup on the exported label set,
+	// not the full filesystemLabels struct. The struct also carries
+	// `options`, which isn't exported, so a mountpoint listed twice with
+	// different options (bind mount + remount) passed as "different" and
+	// collided downstream. Re-apply this patch after `go mod vendor`;
+	// tracked in digitalocean/do-agent#374. Upstream fix pending.
+	for _, s := range dedupeExportedMounts(stats) {
 		ch <- prometheus.MustNewConstMetric(
 			c.deviceErrorDesc, prometheus.GaugeValue,
 			s.deviceError, s.labels.device, s.labels.mountPoint, s.labels.fsType, s.labels.deviceError,
