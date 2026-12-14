@@ -17,6 +17,7 @@ import (
 
 	"github.com/digitalocean/do-agent/internal/log"
 	"github.com/digitalocean/do-agent/internal/process"
+	"github.com/digitalocean/do-agent/pkg/clients/roundtrippers"
 	"github.com/digitalocean/do-agent/pkg/clients/tsclient"
 	"github.com/digitalocean/do-agent/pkg/collector"
 	"github.com/digitalocean/do-agent/pkg/decorate"
@@ -102,10 +103,10 @@ func init() {
 	kingpin.Flag("k8s-metrics-path", "enable DO Kubernetes metrics collection (this must be a DOKS metrics endpoint)").
 		StringVar(&config.kubernetes)
 
-	kingpin.Flag("bearer-token", "sets the `Authorization` header on every scrape request with the configured bearer token (mutually exclusive with `bearer-token-file`)").
+	kingpin.Flag("bearer-token", "sets the `Authorization` header on requests to the DOKS metrics endpoint (`--k8s-metrics-path`) with the configured bearer token (mutually exclusive with `bearer-token-file`)").
 		StringVar(&config.bearerToken)
 
-	kingpin.Flag("bearer-token-file", "sets the `Authorization` header on every scrape request with the bearer token read from the configured file (mutually exclusive with `bearer-token`)").
+	kingpin.Flag("bearer-token-file", fmt.Sprintf("sets the `Authorization` header on requests to the DOKS metrics endpoint (`--k8s-metrics-path`) with the bearer token read from the configured file; must be %s or %s (mutually exclusive with `bearer-token`)", roundtrippers.AllowedBearerTokenFilePath, roundtrippers.AllowedBearerTokenFilePathRun)).
 		StringVar(&config.bearerTokenFile)
 
 	kingpin.Flag("no-collector.processes", "disable processes cpu/memory collection").
@@ -176,6 +177,10 @@ func checkConfig() error {
 
 	if config.bearerTokenFile != "" && config.bearerToken != "" {
 		return errors.New("both mutually exclusive flags --bearer-token and --bearer-token-file set")
+	}
+
+	if err := roundtrippers.ValidateBearerTokenFile(config.bearerTokenFile); err != nil {
+		return err
 	}
 
 	return nil

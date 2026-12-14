@@ -37,7 +37,8 @@ func WithBearerToken(token string) Option {
 	}
 }
 
-// WithBearerTokenFile configures a scraper to use a bearer token read from a file
+// WithBearerTokenFile configures a scraper to use a bearer token read from a file.
+// tokenFile must be one of the allowed Kubernetes service account token paths.
 func WithBearerTokenFile(tokenFile string) Option {
 	return func(o *scraperOpts) {
 		o.bearerTokenFile = tokenFile
@@ -72,7 +73,11 @@ func NewScraper(name, metricsEndpoint string, extraMetricLabels []*dto.LabelPair
 	// setup http client, add auth roundtrippers
 	client := clients.NewHTTP(defOpts.timeout)
 	if defOpts.bearerTokenFile != "" {
-		client.Transport = roundtrippers.NewBearerTokenFile(defOpts.bearerTokenFile, client.Transport)
+		rt, err := roundtrippers.NewBearerTokenFile(defOpts.bearerTokenFile, client.Transport)
+		if err != nil {
+			return nil, err
+		}
+		client.Transport = rt
 	}
 	if defOpts.bearerToken != "" {
 		client.Transport = roundtrippers.NewBearerToken(defOpts.bearerToken, client.Transport)

@@ -1,9 +1,11 @@
 package roundtrippers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -27,7 +29,18 @@ func (rt *bearerTokenFileRoundTripper) RoundTrip(req *http.Request) (*http.Respo
 	return rt.rt.RoundTrip(req)
 }
 
-// NewBearerTokenFile returns an http.RoundTripper that adds the bearer token from a file to a request's header
-func NewBearerTokenFile(tokenFile string, rt http.RoundTripper) http.RoundTripper {
-	return &bearerTokenFileRoundTripper{tokenFile, rt}
+// NewBearerTokenFile returns an http.RoundTripper that adds the bearer token from a file to a request's header.
+// tokenFile must be one of the allowed Kubernetes service account token paths, so the agent cannot be used to
+// read arbitrary files. The stored path is cleaned so the file that is read matches the path that was validated.
+// The file is read on every request, so rotated projected tokens are picked up.
+func NewBearerTokenFile(tokenFile string, rt http.RoundTripper) (http.RoundTripper, error) {
+	if tokenFile == "" {
+		return nil, errors.New("bearer token file path must not be empty")
+	}
+
+	if err := ValidateBearerTokenFile(tokenFile); err != nil {
+		return nil, err
+	}
+
+	return &bearerTokenFileRoundTripper{filepath.Clean(tokenFile), rt}, nil
 }
