@@ -44,3 +44,13 @@ func NewBearerTokenFile(tokenFile string, rt http.RoundTripper) (http.RoundTripp
 
 	return &bearerTokenFileRoundTripper{filepath.Clean(tokenFile), rt}, nil
 }
+
+// NewBearerTokenFileUnsafe returns an http.RoundTripper that adds the bearer
+// token from tokenFile to a request's header without validating the path.
+//
+// Deprecated: compatibility for configurations that used --bearer-token-file
+// before the Kubernetes service account token path restriction. It will be
+// removed in a future major release.
+func NewBearerTokenFileUnsafe(tokenFile string, rt http.RoundTripper) http.RoundTripper {
+	return &bearerTokenFileRoundTripper{filepath.Clean(tokenFile), rt}
+}

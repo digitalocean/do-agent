@@ -63,6 +63,22 @@ func TestNewBearerTokenFile_AllowsKubernetesTokenPath(t *testing.T) {
 	}
 }
 
+func TestNewBearerTokenFileUnsafe_AllowsArbitraryPath(t *testing.T) {
+	base := http.DefaultTransport
+	rt := NewBearerTokenFileUnsafe(tokenPath, base)
+
+	fileRT, ok := rt.(*bearerTokenFileRoundTripper)
+	if !ok {
+		t.Fatalf("NewBearerTokenFileUnsafe() returned %T, want *bearerTokenFileRoundTripper", rt)
+	}
+	if fileRT.tokenFile != tokenPath {
+		t.Errorf("tokenFile = %q, want %q", fileRT.tokenFile, tokenPath)
+	}
+	if fileRT.rt != base {
+		t.Errorf("base transport was not preserved by NewBearerTokenFileUnsafe")
+	}
+}
+
 func TestNewBearerTokenFile_RejectsEmptyPath(t *testing.T) {
 	rt, err := NewBearerTokenFile("", http.DefaultTransport)
 	if err == nil {

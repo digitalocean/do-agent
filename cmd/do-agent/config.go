@@ -27,30 +27,31 @@ import (
 
 var (
 	config struct {
-		targets                map[string]string
-		metadataURL            *url.URL
-		authURL                *url.URL
-		bearerToken            string
-		bearerTokenFile        string
-		sonarEndpoint          string
-		stdoutOnly             bool
-		debug                  bool
-		syslog                 bool
-		noProcesses            bool
-		noNode                 bool
-		kubernetes             string
-		dbaas                  string
-		mongodb                string
-		webListenAddress       string
-		webListen              bool
-		additionalLabels       []string
-		defaultMaxBatchSize    int
-		defaultMaxMetricLength int
-		promAddr               string
-		diMetricsPath          string
-		gpuMetricsPath         string
-		topK                   int
-		scrapeTimeout          time.Duration
+		targets                    map[string]string
+		metadataURL                *url.URL
+		authURL                    *url.URL
+		bearerToken                string
+		bearerTokenFile            string
+		allowUnsafeBearerTokenFile bool
+		sonarEndpoint              string
+		stdoutOnly                 bool
+		debug                      bool
+		syslog                     bool
+		noProcesses                bool
+		noNode                     bool
+		kubernetes                 string
+		dbaas                      string
+		mongodb                    string
+		webListenAddress           string
+		webListen                  bool
+		additionalLabels           []string
+		defaultMaxBatchSize        int
+		defaultMaxMetricLength     int
+		promAddr                   string
+		diMetricsPath              string
+		gpuMetricsPath             string
+		topK                       int
+		scrapeTimeout              time.Duration
 	}
 
 	// additionalParams is a list of extra command line flags to append
@@ -108,6 +109,9 @@ func init() {
 
 	kingpin.Flag("bearer-token-file", fmt.Sprintf("sets the `Authorization` header on requests to the DOKS metrics endpoint (`--k8s-metrics-path`) with the bearer token read from the configured file; must be %s or %s (mutually exclusive with `bearer-token`)", roundtrippers.AllowedBearerTokenFilePath, roundtrippers.AllowedBearerTokenFilePathRun)).
 		StringVar(&config.bearerTokenFile)
+
+	kingpin.Flag("allow-unsafe-bearer-token-file", "DEPRECATED compatibility flag: allow --bearer-token-file to read any path instead of only the Kubernetes service account token paths (will be removed in a future major release)").
+		BoolVar(&config.allowUnsafeBearerTokenFile)
 
 	kingpin.Flag("no-collector.processes", "disable processes cpu/memory collection").
 		Default("true").
@@ -179,7 +183,11 @@ func checkConfig() error {
 		return errors.New("both mutually exclusive flags --bearer-token and --bearer-token-file set")
 	}
 
-	if err := roundtrippers.ValidateBearerTokenFile(config.bearerTokenFile); err != nil {
+	if config.allowUnsafeBearerTokenFile {
+		if config.bearerTokenFile != "" {
+			log.Error("DEPRECATION WARNING: --allow-unsafe-bearer-token-file is set; --bearer-token-file may read arbitrary files. This compatibility mode will be removed in a future major release.")
+		}
+	} else if err := roundtrippers.ValidateBearerTokenFile(config.bearerTokenFile); err != nil {
 		return err
 	}
 
@@ -394,7 +402,11 @@ func appendKubernetesCollectors(cols []prometheus.Collector) []prometheus.Collec
 	}
 
 	if config.bearerTokenFile != "" {
-		opts = append(opts, collector.WithBearerTokenFile(config.bearerTokenFile))
+		if config.allowUnsafeBearerTokenFile {
+			opts = append(opts, collector.WithUnsafeBearerTokenFile(config.bearerTokenFile))
+		} else {
+			opts = append(opts, collector.WithBearerTokenFile(config.bearerTokenFile))
+		}
 	}
 
 	k, err := collector.NewScraper("dokubernetes", config.kubernetes, nil, k8sWhitelist, opts...)

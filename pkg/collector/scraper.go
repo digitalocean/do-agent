@@ -21,10 +21,11 @@ import (
 var defaultScrapeTimeout = 5 * time.Second
 
 type scraperOpts struct {
-	timeout         time.Duration
-	logLevel        log.Level
-	bearerToken     string
-	bearerTokenFile string
+	timeout                    time.Duration
+	logLevel                   log.Level
+	bearerToken                string
+	bearerTokenFile            string
+	allowUnsafeBearerTokenFile bool
 }
 
 // Option is used to configure optional scraper options.
@@ -42,6 +43,18 @@ func WithBearerToken(token string) Option {
 func WithBearerTokenFile(tokenFile string) Option {
 	return func(o *scraperOpts) {
 		o.bearerTokenFile = tokenFile
+	}
+}
+
+// WithUnsafeBearerTokenFile configures a scraper to read a bearer token from any
+// path, bypassing the Kubernetes service account token path allowlist.
+//
+// Deprecated: compatibility for configurations that used --bearer-token-file
+// before the path restriction. It will be removed in a future major release.
+func WithUnsafeBearerTokenFile(tokenFile string) Option {
+	return func(o *scraperOpts) {
+		o.bearerTokenFile = tokenFile
+		o.allowUnsafeBearerTokenFile = true
 	}
 }
 
@@ -73,11 +86,15 @@ func NewScraper(name, metricsEndpoint string, extraMetricLabels []*dto.LabelPair
 	// setup http client, add auth roundtrippers
 	client := clients.NewHTTP(defOpts.timeout)
 	if defOpts.bearerTokenFile != "" {
-		rt, err := roundtrippers.NewBearerTokenFile(defOpts.bearerTokenFile, client.Transport)
-		if err != nil {
-			return nil, err
+		if defOpts.allowUnsafeBearerTokenFile {
+			client.Transport = roundtrippers.NewBearerTokenFileUnsafe(defOpts.bearerTokenFile, client.Transport)
+		} else {
+			rt, err := roundtrippers.NewBearerTokenFile(defOpts.bearerTokenFile, client.Transport)
+			if err != nil {
+				return nil, err
+			}
+			client.Transport = rt
 		}
-		client.Transport = rt
 	}
 	if defOpts.bearerToken != "" {
 		client.Transport = roundtrippers.NewBearerToken(defOpts.bearerToken, client.Transport)

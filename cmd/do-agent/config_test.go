@@ -31,6 +31,23 @@ func TestCheckConfigValidatesBearerTokenFile(t *testing.T) {
 	require.NoError(t, checkConfig())
 }
 
+func TestCheckConfigAllowsArbitraryBearerTokenFileWithUnsafeFlag(t *testing.T) {
+	origToken, origFile, origUnsafe := config.bearerToken, config.bearerTokenFile, config.allowUnsafeBearerTokenFile
+	t.Cleanup(func() {
+		config.bearerToken = origToken
+		config.bearerTokenFile = origFile
+		config.allowUnsafeBearerTokenFile = origUnsafe
+	})
+
+	config.bearerToken = ""
+	config.bearerTokenFile = "/etc/hostname"
+	config.allowUnsafeBearerTokenFile = false
+	require.Error(t, checkConfig())
+
+	config.allowUnsafeBearerTokenFile = true
+	require.NoError(t, checkConfig())
+}
+
 func TestDisableCollectorsAddsCorrectFlags(t *testing.T) {
 	// some params are added by init funcs in os files so reset it to test
 	additionalParams = []string{}
