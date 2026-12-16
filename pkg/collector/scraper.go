@@ -21,10 +21,11 @@ import (
 var defaultScrapeTimeout = 5 * time.Second
 
 type scraperOpts struct {
-	timeout         time.Duration
-	logLevel        log.Level
-	bearerToken     string
-	bearerTokenFile string
+	timeout                        time.Duration
+	logLevel                       log.Level
+	bearerToken                    string
+	bearerTokenFile                string
+	allowCustomBearerTokenFilePath bool
 }
 
 // Option is used to configure optional scraper options.
@@ -37,10 +38,20 @@ func WithBearerToken(token string) Option {
 	}
 }
 
-// WithBearerTokenFile configures a scraper to use a bearer token read from a file
+// WithBearerTokenFile configures a scraper to use a bearer token read from a file.
+// By default the file must be one of the standard Kubernetes service account
+// token paths; see WithAllowCustomBearerTokenFilePath.
 func WithBearerTokenFile(tokenFile string) Option {
 	return func(o *scraperOpts) {
 		o.bearerTokenFile = tokenFile
+	}
+}
+
+// WithAllowCustomBearerTokenFilePath allows WithBearerTokenFile to reference a
+// path outside the standard Kubernetes service account token paths.
+func WithAllowCustomBearerTokenFilePath() Option {
+	return func(o *scraperOpts) {
+		o.allowCustomBearerTokenFilePath = true
 	}
 }
 
@@ -72,7 +83,15 @@ func NewScraper(name, metricsEndpoint string, extraMetricLabels []*dto.LabelPair
 	// setup http client, add auth roundtrippers
 	client := clients.NewHTTP(defOpts.timeout)
 	if defOpts.bearerTokenFile != "" {
-		client.Transport = roundtrippers.NewBearerTokenFile(defOpts.bearerTokenFile, client.Transport)
+		var rtOpts []roundtrippers.BearerTokenFileOption
+		if defOpts.allowCustomBearerTokenFilePath {
+			rtOpts = append(rtOpts, roundtrippers.AllowCustomBearerTokenFilePath())
+		}
+		rt, err := roundtrippers.NewBearerTokenFile(defOpts.bearerTokenFile, client.Transport, rtOpts...)
+		if err != nil {
+			return nil, err
+		}
+		client.Transport = rt
 	}
 	if defOpts.bearerToken != "" {
 		client.Transport = roundtrippers.NewBearerToken(defOpts.bearerToken, client.Transport)

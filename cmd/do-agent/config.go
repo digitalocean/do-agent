@@ -17,6 +17,7 @@ import (
 
 	"github.com/digitalocean/do-agent/internal/log"
 	"github.com/digitalocean/do-agent/internal/process"
+	"github.com/digitalocean/do-agent/pkg/clients/roundtrippers"
 	"github.com/digitalocean/do-agent/pkg/clients/tsclient"
 	"github.com/digitalocean/do-agent/pkg/collector"
 	"github.com/digitalocean/do-agent/pkg/decorate"
@@ -26,30 +27,31 @@ import (
 
 var (
 	config struct {
-		targets                map[string]string
-		metadataURL            *url.URL
-		authURL                *url.URL
-		bearerToken            string
-		bearerTokenFile        string
-		sonarEndpoint          string
-		stdoutOnly             bool
-		debug                  bool
-		syslog                 bool
-		noProcesses            bool
-		noNode                 bool
-		kubernetes             string
-		dbaas                  string
-		mongodb                string
-		webListenAddress       string
-		webListen              bool
-		additionalLabels       []string
-		defaultMaxBatchSize    int
-		defaultMaxMetricLength int
-		promAddr               string
-		diMetricsPath          string
-		gpuMetricsPath         string
-		topK                   int
-		scrapeTimeout          time.Duration
+		targets                        map[string]string
+		metadataURL                    *url.URL
+		authURL                        *url.URL
+		bearerToken                    string
+		bearerTokenFile                string
+		bearerTokenFileAllowCustomPath bool
+		sonarEndpoint                  string
+		stdoutOnly                     bool
+		debug                          bool
+		syslog                         bool
+		noProcesses                    bool
+		noNode                         bool
+		kubernetes                     string
+		dbaas                          string
+		mongodb                        string
+		webListenAddress               string
+		webListen                      bool
+		additionalLabels               []string
+		defaultMaxBatchSize            int
+		defaultMaxMetricLength         int
+		promAddr                       string
+		diMetricsPath                  string
+		gpuMetricsPath                 string
+		topK                           int
+		scrapeTimeout                  time.Duration
 	}
 
 	// additionalParams is a list of extra command line flags to append
@@ -105,8 +107,11 @@ func init() {
 	kingpin.Flag("bearer-token", "sets the `Authorization` header on every scrape request with the configured bearer token (mutually exclusive with `bearer-token-file`)").
 		StringVar(&config.bearerToken)
 
-	kingpin.Flag("bearer-token-file", "sets the `Authorization` header on every scrape request with the bearer token read from the configured file (mutually exclusive with `bearer-token`)").
+	kingpin.Flag("bearer-token-file", "sets the `Authorization` header on every scrape request with the bearer token read from the configured file; the path must be a standard Kubernetes service account token path unless `--bearer-token-file-allow-custom-path` is set (mutually exclusive with `bearer-token`)").
 		StringVar(&config.bearerTokenFile)
+
+	kingpin.Flag("bearer-token-file-allow-custom-path", "allow `bearer-token-file` to reference a path outside the standard Kubernetes service account token paths").
+		BoolVar(&config.bearerTokenFileAllowCustomPath)
 
 	kingpin.Flag("no-collector.processes", "disable processes cpu/memory collection").
 		Default("true").
@@ -176,6 +181,10 @@ func checkConfig() error {
 
 	if config.bearerTokenFile != "" && config.bearerToken != "" {
 		return errors.New("both mutually exclusive flags --bearer-token and --bearer-token-file set")
+	}
+
+	if err := roundtrippers.ValidateBearerTokenFile(config.bearerTokenFile, config.bearerTokenFileAllowCustomPath); err != nil {
+		return err
 	}
 
 	return nil
@@ -393,6 +402,9 @@ func appendKubernetesCollectors(cols []prometheus.Collector) []prometheus.Collec
 
 	if config.bearerTokenFile != "" {
 		opts = append(opts, collector.WithBearerTokenFile(config.bearerTokenFile))
+		if config.bearerTokenFileAllowCustomPath {
+			opts = append(opts, collector.WithAllowCustomBearerTokenFilePath())
+		}
 	}
 
 	k, err := collector.NewScraper("dokubernetes", config.kubernetes, nil, k8sWhitelist, opts...)
